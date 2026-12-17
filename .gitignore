@@ -1,0 +1,5 @@
+.venv/
+__pycache__/
+.pytest_cache/
+# Kaggle's rules don't allow redistributing the data
+data/
