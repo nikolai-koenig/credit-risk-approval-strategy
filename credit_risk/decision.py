@@ -45,6 +45,8 @@ def policy_result(y, pd_hat, amount, threshold: float, econ: Economics) -> dict:
         "approval_rate": approved.mean(),
         "default_rate_approved": y[approved].mean() if approved.any() else np.nan,
         "credit_losses": (amount * y * econ.loss_given_default)[approved].sum(),
+        "loss_rate": (amount * y * econ.loss_given_default)[approved].sum() / lent
+        if lent else np.nan,
         "profit": profit,
         "return_on_lending": profit / lent if lent else np.nan,
     }

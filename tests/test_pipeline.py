@@ -2,6 +2,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from credit_risk.benchmark import (
+    annual_write_off_rate, downturn_multiplier, load_boe,
+)
 from credit_risk.data import build_features, feature_columns
 from credit_risk.decision import (
     Economics, best_threshold, fairness_table, loan_profit, policy_result, stress_pd,
@@ -80,9 +83,29 @@ def test_fairness_table_rates():
     assert table.loc["B", "approval_rate"] == 0.5
 
 
+def test_write_off_rate_by_hand():
+    boe = pd.DataFrame({
+        "RPQTFHE": [9, 1, 1, 1, 1, 2], "RPQTFHF": [9, 1, 1, 1, 1, 2],
+        "RPQB7YU": [300] * 6, "RPQB7YW": [100] * 6,
+    }, index=pd.date_range("2020-03-31", periods=6, freq="QE"))
+    rate = annual_write_off_rate(boe)
+    # The first quarter has no earlier balance, so its write-offs are not used
+    np.testing.assert_allclose(rate, [8 / 200, 10 / 200])
+    assert downturn_multiplier(rate) == pytest.approx(1.25)
+
+
+def test_boe_file_is_complete_and_consistent():
+    boe = load_boe()
+    assert not boe.isna().any().any()
+    assert (pd.Series(boe.index).diff().dropna().dt.days.between(89, 93)).all()
+    parts = boe["RPQTFHD"] + boe["RPQTFHE"] + boe["RPQTFHF"]
+    assert (parts - boe["RPQTFHG"]).abs().max() <= 1  # published figures are rounded
+
+
 def test_full_run(data_dir, tmp_path):
     results = run(data_dir, tmp_path)
-    for name in ["results.xlsx", "profit_curve.png", "calibration.png", "risk_drivers.png"]:
+    for name in ["results.xlsx", "profit_curve.png", "calibration.png", "risk_drivers.png",
+                 "uk_write_offs.png"]:
         assert (tmp_path / name).stat().st_size > 0
     assert (results["model_metrics"]["auc"] > 0.65).all()
     policies = results["approval_policies"].set_index("policy")
