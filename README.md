@@ -80,6 +80,18 @@ Tables and charts are saved to `outputs/`.
 
 These are illustrative, not taken from any lender. Together they imply a break-even default probability of about 11%. They can be changed at the top of `credit_risk/run.py`.
 
+### How much does the margin matter?
+
+| Margin | Break-even default probability | Chosen threshold | Approved | Default rate of approved loans |
+|---|---|---|---|---|
+| 6% | 8.5% | 8.4% | 69% | 4.0% |
+| **8% (used above)** | 11.0% | 11.1% | 78% | 4.7% |
+| 10% | 13.3% | 13.6% | 84% | 5.2% |
+
+A higher margin means each repaid loan covers more losses, so it is worth accepting more risk. The chosen thresholds sit close to the theoretical break-even, margin / (margin + loss), which suggests the predicted probabilities are reliable around the cut-off.
+
+This does not show that raising prices is better. It assumes customers would still apply and repay at the same rate, when higher prices could put off safer customers and make repayments harder to afford.
+
 ## UK considerations
 
 - **Equality Act 2010:** gender, age, marital status and number of children are not model inputs. Income type is also excluded because it includes a maternity leave category. Other features can still act as proxies, which is why outcomes are audited.

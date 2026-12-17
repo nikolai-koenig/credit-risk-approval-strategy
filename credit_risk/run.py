@@ -24,6 +24,8 @@ from credit_risk.decision import (
 from credit_risk.models import SEED, gradient_boosting, logistic_regression, score_metrics
 
 ECONOMICS = Economics(margin=0.08, loss_given_default=0.65)
+# Alternative margins, to show how far the decision depends on that assumption
+MARGINS = [0.06, 0.08, 0.10]
 # Illustrative rises in defaults. The rise seen in UK data is added when this runs.
 STRESS_MULTIPLIERS = [1.0, 1.25, 1.5, 2.0]
 
@@ -106,6 +108,17 @@ def run(data_dir: Path, output_dir: Path) -> dict[str, pd.DataFrame]:
         "fairness_age": fairness_table(age_band, y, pd_hat, threshold),
         "risk_drivers": drivers,
     }
+
+    # Choose a new threshold for each margin, on validation data as before
+    valid_pd = fitted[chosen].predict_proba(valid[features])[:, 1]
+    rows = []
+    for margin in MARGINS:
+        econ = Economics(margin, ECONOMICS.loss_given_default)
+        cutoff = best_threshold(
+            valid["target"].to_numpy(), valid_pd, valid["credit_amount"].to_numpy(), econ)
+        rows.append({"margin": margin, "break_even_pd": econ.break_even_pd,
+                     **policy_result(y, pd_hat, amount, cutoff, econ)})
+    results["margin_sensitivity"] = pd.DataFrame(rows)
 
     with pd.ExcelWriter(output_dir / "results.xlsx") as writer:
         for sheet, table in results.items():

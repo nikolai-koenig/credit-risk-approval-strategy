@@ -110,6 +110,11 @@ def test_full_run(data_dir, tmp_path):
     assert (results["model_metrics"]["auc"] > 0.65).all()
     policies = results["approval_policies"].set_index("policy")
     assert policies.loc["Logistic regression", "profit"] > policies.loc["Approve everyone", "profit"]
+    margins = results["margin_sensitivity"]
+    assert margins["threshold"].is_monotonic_increasing
+    base = margins.set_index("margin").loc[0.08]
+    chosen = policies.loc[results["summary"].set_index("item")["value"].iloc[0]]
+    assert base["threshold"] == chosen["threshold"] and base["profit"] == chosen["profit"]
     stress = results["stress_test"]
     assert stress["expected_profit_unchanged"].is_monotonic_decreasing
     assert (stress["expected_profit_tightened"] >= stress["expected_profit_unchanged"]).all()
