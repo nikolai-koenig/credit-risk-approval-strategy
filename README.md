@@ -79,17 +79,26 @@ Tables and charts are saved to `outputs/`.
 
 ## IFRS 9 expected credit loss (in progress)
 
-[ecl.py](credit_risk/ecl.py) estimates the provision a lender would hold against the approved loans. **It is tested on made-up data, but has not yet been run on the Home Credit data, so there are no results to report yet.** The next full run will add them to `results.xlsx`, as `ecl_scenarios` and `ecl_by_risk`.
+[ecl.py](credit_risk/ecl.py) estimates the provision a lender would hold against the approved loans. On the 48,141 approved test loans, the probability-weighted 12-month provision is **2.6% of the amount lent**.
+
+| Scenario | Weight | Change in defaults | 12-month loss | Lifetime loss |
+|---|---|---|---|---|
+| Upside | 20% | 0.85 times | 1.9% | 3.1% |
+| Base | 50% | None | 2.3% | 3.6% |
+| Downside | 30% | 1.6 times, the rise in UK write-offs | 3.6% | 5.7% |
+| **Probability-weighted** | | | **2.6%** | **4.1%** |
+
+Losses are shown as a share of the amount lent.
+
+- **Allowing for a downturn matters:** the weighted 12-month provision is 15% higher than the base scenario alone.
+- **Moving to lifetime losses is costly:** if every loan moved to Stage 2, the provision would rise by 59%.
+- **Riskier loans need far larger provisions:** the 12-month provision ranges from 0.9% on loans with a PD under 2% to 5.9% on those with a PD of 10% or more.
+
+### How it works
 
 - **12-month and lifetime losses:** new loans normally start in Stage 1, which needs a 12-month provision. The lifetime figure shows what would be needed if they all moved to Stage 2.
 - **Calculation:** for each month, the chance of defaulting in that month x loss given default x balance owed, discounted at the loan's interest rate.
 - **Economic scenarios:** losses are calculated in each scenario, then weighted.
-
-| Scenario | Weight | Change in defaults |
-|---|---|---|
-| Upside | 20% | 0.85 times |
-| Base | 50% | None |
-| Downside | 30% | 1.6 times, the rise in UK write-offs |
 
 The weights, the upside and the 15% interest rate are illustrative. The data doesn't include everything IFRS 9 needs, so the calculation also assumes that:
 
@@ -98,7 +107,9 @@ The weights, the upside and the 15% interest rate are illustrative. The data doe
 - loss given default applies to the balance still owed, not the original loan.
 - each scenario lasts for the whole life of the loan.
 
-**Still to do:** run it on the real data, and move loans between stages as their risk changes. The second step needs data that follows loans over time.
+These figures are not directly comparable with the 2.9% loss rate above, which is actual defaults on the full amount lent, without discounting.
+
+**Still to do:** move loans between stages as their risk changes, which needs data that follows loans over time.
 
 ## Assumptions
 
@@ -123,13 +134,13 @@ This does not show that raising prices is better. It assumes customers would sti
 
 ### How much does loss given default matter?
 
-| Loss given default | Break-even default probability | Profit on the same approved loans |
-|---|---|---|
-| 50% | 13.8% | +14% |
-| **65% (used above)** | 11.0% | - |
-| 80% | 9.1% | -14% |
+| Loss given default | Break-even default probability | Chosen threshold | Approved | Default rate of approved loans | Profit change | Profit change if threshold stays at 11.1% |
+|---|---|---|---|---|---|---|
+| 50% | 13.8% | 14.3% | 85% | 5.4% | +16% | +14% |
+| **65% (used above)** | 11.0% | 11.1% | 78% | 4.7% | - | - |
+| 80% | 9.1% | 9.4% | 73% | 4.3% | -12% | -14% |
 
-This keeps the 11.1% threshold and changes only the assumed loss. The next full run will also choose a new threshold for each value, in the `loss_sensitivity` sheet.
+If defaults cost more, the lender should approve fewer loans. Adjusting the threshold recovers only a little of the lost profit, so the loss assumption itself matters more than fine-tuning the cut-off.
 
 ## UK considerations
 
