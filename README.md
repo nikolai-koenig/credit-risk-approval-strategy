@@ -17,12 +17,16 @@ Measured on 61,503 applications that were not used to train the models or choose
 ![Profit by approval threshold](outputs/profit_curve.png)
 
 - **Recommendation:** approve applications with a predicted default probability of up to 11.1%. Credit losses fall by 52% compared with approving everyone, partly because less is lent.
-- **Model choice is a close call:** gradient boosting has an AUC of 0.757 against 0.749 for logistic regression, and makes 2.2% more profit. A lender could reasonably give that up for a model that is easier to explain.
-- **UK-style downturn:** if defaults rose as sharply as UK write-offs did after the financial crisis (1.6 times), keeping the same threshold would cut expected profit by 49%. Tightening it would limit the fall to 38%, but approvals would drop from 78% to 59%.
-- **Severe downturn:** if default rates doubled, those falls would be 87% and 57%, with approvals at 47%.
-- **Fairness concern:** 59% of under-30s are approved, against 92% of those aged 60 or over, even though age is not a model input. Among customers who did repay, the gap is still 63% to 93%. Younger customers do default more often, but this would need investigating before real use.
+- **Model choice is a close call:** gradient boosting has an AUC of 0.757 against 0.749 for logistic regression, and makes 2.2% more profit (95% interval: 0.8% to 3.7%). The gain is unlikely to be chance, but it is small. A lender could reasonably give that up for a model that is easier to explain.
+- **UK-style downturn:** if defaults rose as sharply as UK write-offs did after the financial crisis (1.6 times), keeping the same threshold would cut expected profit by 49%. Tightening it would limit the fall to 38%, but approvals would drop from 78% to 59%. That is a best case, because it assumes the lender knows at once how far defaults have risen. If half the lending happened before it reacted, the fall would be about 43%.
+- **Severe downturn:** if default rates doubled, those falls would be 87% and 57% (72% with the late reaction), with approvals at 47%.
+- **Fairness concern, age:** 59% of under-30s are approved, against 92% of those aged 60 or over, even though age is not a model input. Among customers who did repay, the gap is still 63% to 93%. Younger customers do default more often, but this would need investigating before real use.
+- **Fairness concern, gender:** 82% of women are approved, against 72% of men, even though gender is not a model input. Among customers who did repay, the gap is 84% to 75%. Men do default more often (10.2% against 7.0%), and the model slightly understates their risk (9.5% predicted) and overstates women's (7.3%). This also needs investigating before real use.
+- **Reliance on external scores:** the three most important features are scores from external data sources, not the lender's own data.
 
 ![Calibration](outputs/calibration.png)
+
+![Risk drivers](outputs/risk_drivers.png)
 
 ### UK benchmark
 
@@ -40,6 +44,7 @@ Bank of England data shows how far losses on unsecured lending to individuals ca
 The rise from 4.7% to 7.4% sets the UK downturn scenario. It probably understates the full cycle, because the data starts after the crisis had begun. The peak was 4.6 times the latest rate, so a downturn starting from today's low level could be proportionally much larger.
 
 For context, the approved loans lose 2.9% of the amount lent under this project's assumptions. **That is not directly comparable with the UK rates:** it covers payment difficulties on new loans in another country, while the UK figures are yearly write-offs, after recoveries, across all outstanding lending.
+
 ## Data
 
 [Home Credit Default Risk](https://www.kaggle.com/competitions/home-credit-default-risk/data) from Kaggle. Accept the competition rules, then place these files in `data/`:
@@ -70,6 +75,30 @@ Tables and charts are saved to `outputs/`.
 3. **Approval threshold:** chosen to maximise profit on validation data, then measured once on unseen test data.
 4. **Stress test:** default rates rise by 25%, 50%, 100% and by the increase seen in UK write-offs in 2009-10, comparing an unchanged threshold with a tighter one.
 5. **Fairness audit:** compares approval and default rates by gender and age.
+6. **Expected credit loss:** a first IFRS 9 calculation on the approved loans, described below.
+
+## IFRS 9 expected credit loss (in progress)
+
+[ecl.py](credit_risk/ecl.py) estimates the provision a lender would hold against the approved loans. **It is tested on made-up data, but has not yet been run on the Home Credit data, so there are no results to report yet.** The next full run will add them to `results.xlsx`, as `ecl_scenarios` and `ecl_by_risk`.
+
+- **12-month and lifetime losses:** new loans normally start in Stage 1, which needs a 12-month provision. The lifetime figure shows what would be needed if they all moved to Stage 2.
+- **Calculation:** for each month, the chance of defaulting in that month x loss given default x balance owed, discounted at the loan's interest rate.
+- **Economic scenarios:** losses are calculated in each scenario, then weighted.
+
+| Scenario | Weight | Change in defaults |
+|---|---|---|
+| Upside | 20% | 0.85 times |
+| Base | 50% | None |
+| Downside | 30% | 1.6 times, the rise in UK write-offs |
+
+The weights, the upside and the 15% interest rate are illustrative. The data doesn't include everything IFRS 9 needs, so the calculation also assumes that:
+
+- the model's prediction is a 12-month PD, and the monthly chance of default stays the same for the rest of the loan. The approval decision counts only the defaults the model predicts, so lifetime losses here include later defaults that it leaves out.
+- loans are repaid in equal monthly instalments, with the term worked out from the payment and capped at 60 months. This is a rough fit for revolving loans.
+- loss given default applies to the balance still owed, not the original loan.
+- each scenario lasts for the whole life of the loan.
+
+**Still to do:** run it on the real data, and move loans between stages as their risk changes. The second step needs data that follows loans over time.
 
 ## Assumptions
 
@@ -92,11 +121,21 @@ A higher margin means each repaid loan covers more losses, so it is worth accept
 
 This does not show that raising prices is better. It assumes customers would still apply and repay at the same rate, when higher prices could put off safer customers and make repayments harder to afford.
 
+### How much does loss given default matter?
+
+| Loss given default | Break-even default probability | Profit on the same approved loans |
+|---|---|---|
+| 50% | 13.8% | +14% |
+| **65% (used above)** | 11.0% | - |
+| 80% | 9.1% | -14% |
+
+This keeps the 11.1% threshold and changes only the assumed loss. The next full run will also choose a new threshold for each value, in the `loss_sensitivity` sheet.
+
 ## UK considerations
 
 - **Equality Act 2010:** gender, age, marital status and number of children are not model inputs. Income type is also excluded because it includes a maternity leave category. Other features can still act as proxies, which is why outcomes are audited.
 - **Affordability:** the model includes credit and repayments relative to income, but it doesn't replace an affordability assessment.
-- **Explainability:** a more complex model needs to earn its place over logistic regression, as lenders must be able to explain decisions.
+- **Explainability:** a more complex model needs to earn its place over logistic regression, as lenders must be able to explain decisions. Both models rely on external scores whose workings are not published in the data, so even logistic regression is only partly explainable. Those scores could also act as proxies for age or gender.
 
 ## Limitations
 

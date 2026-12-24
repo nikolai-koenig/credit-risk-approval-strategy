@@ -82,8 +82,32 @@ def stress_pd(pd_hat, multiplier: float) -> np.ndarray:
     return 1 / (1 + np.exp(-(log_odds + shift)))
 
 
-def stress_table(pd_hat, amount, threshold, econ, multipliers) -> pd.DataFrame:
-    """Expected profit if defaults rise: keep the current cut-off, or tighten it."""
+def sensitivity_table(valid, test, scenarios, base_threshold: float) -> pd.DataFrame:
+    """Choose a new threshold for each set of economics, then measure it on test data.
+
+    `valid` and `test` are (outcomes, PDs, amounts). The last column shows the profit
+    from keeping `base_threshold` instead.
+    """
+    rows = []
+    for econ in scenarios:
+        cutoff = best_threshold(*valid, econ)
+        rows.append({
+            "margin": econ.margin,
+            "loss_given_default": econ.loss_given_default,
+            "break_even_pd": econ.break_even_pd,
+            **policy_result(*test, cutoff, econ),
+            "profit_threshold_unchanged": policy_result(*test, base_threshold, econ)["profit"],
+        })
+    return pd.DataFrame(rows)
+
+
+def stress_table(pd_hat, amount, threshold, econ, multipliers,
+                 late_share: float = 0.5) -> pd.DataFrame:
+    """Expected profit if defaults rise: keep the current cut-off, or tighten it.
+
+    Tightening assumes the lender knows the new default rates before lending. The
+    late version assumes `late_share` of lending happens before it reacts.
+    """
     amount = np.asarray(amount)
     rows = []
     for m in multipliers:
@@ -91,13 +115,16 @@ def stress_table(pd_hat, amount, threshold, econ, multipliers) -> pd.DataFrame:
         expected = loan_profit(stressed, amount, econ)
         keep = pd_hat <= threshold
         tighten = keep & (stressed <= econ.break_even_pd)
+        unchanged, tightened = expected[keep].sum(), expected[tighten].sum()
         rows.append({
             "default_multiplier": m,
             "average_pd": stressed.mean(),
             "approval_rate_unchanged": keep.mean(),
-            "expected_profit_unchanged": expected[keep].sum(),
+            "expected_profit_unchanged": unchanged,
             "approval_rate_tightened": tighten.mean(),
-            "expected_profit_tightened": expected[tighten].sum(),
+            "expected_profit_tightened": tightened,
+            "expected_profit_tightened_late":
+                late_share * unchanged + (1 - late_share) * tightened,
         })
     return pd.DataFrame(rows)
 

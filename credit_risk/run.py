@@ -19,15 +19,21 @@ from credit_risk.benchmark import (
 from credit_risk.data import build_features, feature_columns
 from credit_risk.decision import (
     Economics, best_threshold, fairness_table, loan_profit, policy_result,
-    profit_gain_interval, stress_table,
+    profit_gain_interval, sensitivity_table, stress_table,
 )
+from credit_risk.ecl import ecl_tables, loan_terms
 from credit_risk.models import SEED, gradient_boosting, logistic_regression, score_metrics
 
 ECONOMICS = Economics(margin=0.08, loss_given_default=0.65)
-# Alternative margins, to show how far the decision depends on that assumption
+# Alternative values, to show how far the decision depends on those assumptions
 MARGINS = [0.06, 0.08, 0.10]
+LOSSES_GIVEN_DEFAULT = [0.50, 0.65, 0.80]
 # Illustrative rises in defaults. The rise seen in UK data is added when this runs.
 STRESS_MULTIPLIERS = [1.0, 1.25, 1.5, 2.0]
+# Illustrative IFRS 9 assumptions. The downside uses the rise seen in UK data.
+ECL_ANNUAL_RATE = 0.15
+ECL_UPSIDE_MULTIPLIER = 0.85
+ECL_WEIGHTS = {"Upside": 0.2, "Base": 0.5, "Downside": 0.3}
 
 
 def run(data_dir: Path, output_dir: Path) -> dict[str, pd.DataFrame]:
@@ -109,16 +115,25 @@ def run(data_dir: Path, output_dir: Path) -> dict[str, pd.DataFrame]:
         "risk_drivers": drivers,
     }
 
-    # Choose a new threshold for each margin, on validation data as before
+    # Choose a new threshold for each assumption, on validation data as before
     valid_pd = fitted[chosen].predict_proba(valid[features])[:, 1]
-    rows = []
-    for margin in MARGINS:
-        econ = Economics(margin, ECONOMICS.loss_given_default)
-        cutoff = best_threshold(
-            valid["target"].to_numpy(), valid_pd, valid["credit_amount"].to_numpy(), econ)
-        rows.append({"margin": margin, "break_even_pd": econ.break_even_pd,
-                     **policy_result(y, pd_hat, amount, cutoff, econ)})
-    results["margin_sensitivity"] = pd.DataFrame(rows)
+    valid_args = (valid["target"].to_numpy(), valid_pd, valid["credit_amount"].to_numpy())
+    test_args = (y, pd_hat, amount)
+    results["margin_sensitivity"] = sensitivity_table(
+        valid_args, test_args,
+        [Economics(m, ECONOMICS.loss_given_default) for m in MARGINS], threshold)
+    results["loss_sensitivity"] = sensitivity_table(
+        valid_args, test_args,
+        [Economics(ECONOMICS.margin, loss) for loss in LOSSES_GIVEN_DEFAULT], threshold)
+
+    # Expected credit losses on the loans the chosen policy approves
+    approved = pd_hat <= threshold
+    terms = loan_terms(amount[approved], test["annuity"].to_numpy()[approved], ECL_ANNUAL_RATE)
+    multipliers = {"Upside": ECL_UPSIDE_MULTIPLIER, "Base": 1.0, "Downside": uk_rise}
+    results["ecl_scenarios"], results["ecl_by_risk"] = ecl_tables(
+        pd_hat[approved], amount[approved], terms,
+        [(name, weight, multipliers[name]) for name, weight in ECL_WEIGHTS.items()],
+        ECONOMICS.loss_given_default, ECL_ANNUAL_RATE)
 
     with pd.ExcelWriter(output_dir / "results.xlsx") as writer:
         for sheet, table in results.items():

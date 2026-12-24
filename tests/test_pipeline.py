@@ -115,6 +115,13 @@ def test_full_run(data_dir, tmp_path):
     base = margins.set_index("margin").loc[0.08]
     chosen = policies.loc[results["summary"].set_index("item")["value"].iloc[0]]
     assert base["threshold"] == chosen["threshold"] and base["profit"] == chosen["profit"]
+    losses = results["loss_sensitivity"].set_index("loss_given_default")
+    assert losses.loc[0.65, "profit"] == chosen["profit"]
+    ecl = results["ecl_scenarios"].set_index("scenario")
+    assert (ecl["ecl_lifetime"] >= ecl["ecl_12m"]).all()
+    assert ecl.loc["Upside", "ecl_12m"] < ecl.loc["Base", "ecl_12m"] < ecl.loc["Downside", "ecl_12m"]
+    assert ecl.loc["Base", "average_12m_pd"] <= chosen["threshold"]
+    assert (results["ecl_by_risk"]["loans"] > 0).all()
     stress = results["stress_test"]
     assert stress["expected_profit_unchanged"].is_monotonic_decreasing
     assert (stress["expected_profit_tightened"] >= stress["expected_profit_unchanged"]).all()
